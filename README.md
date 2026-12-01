@@ -2,6 +2,18 @@
 
 Django REST Framework API for the Warehouse Management System take-home assessment.
 
+## Hosted demo
+
+- Hosted API: https://warehouse-management-api-production.up.railway.app
+- Readiness check: https://warehouse-management-api-production.up.railway.app/health/
+- Hosted UI: https://warehouse-management-ui-mu.vercel.app (login at `/login`, warehouse map at `/warehouse`)
+- UI repository & primary docs (README / DESIGN / AI_USAGE): https://github.com/sharma1402/warehouse-management-ui
+
+The API runs on Railway with a managed PostgreSQL database; the UI is a Vercel static site built
+against the hosted API. Demo usernames are `demo_admin`, `demo_auditor` and `demo_technician` (hosted
+passwords are provided only in the submission form, never committed). See
+[Database and deployment](#database-and-deployment) for details.
+
 ## Requirements
 
 Development environment used: Python 3.12.10, Django 5.2.19 and Django REST Framework 3.18.3. Use Python 3.12 or a compatible version supported by the pinned dependencies in `requirements.txt`.
@@ -103,9 +115,30 @@ The 5×5 floor has A1 as the transfer point and 24 storage positions. Each stora
 
 ## Database and deployment
 
-Local evaluation uses SQLite and honours `SQLITE_PATH`. Hosted deployment must use persistent relational storage and must not rely on an ephemeral server filesystem for durable data. Apply migrations before starting the service. Exact provider-specific database settings and start commands should be added here once the host is selected.
+**Local evaluation** uses SQLite and honours `SQLITE_PATH`. When `DATABASE_URL` is not set, the project
+falls back to SQLite automatically (see `config/settings.py`). Apply migrations before starting the
+service. The assessment runner may supply `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` and
+`SQLITE_PATH`; do not override evaluator-provided values.
 
-The assessment runner may supply `DJANGO_ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS` and `SQLITE_PATH`; do not override evaluator-provided values.
+**Hosted deployment (Railway + Vercel).** The API is deployed on Railway and the UI on Vercel:
+
+- **Database:** a Railway-managed **PostgreSQL** instance. `config/settings.py` uses `DATABASE_URL`
+  (via `dj-database-url` + `psycopg`) when present, so hosted data is durable across redeploys — it does
+  not rely on the ephemeral container filesystem. `DJANGO_DB_SSL=true` can be set where a provider
+  requires SSL (Railway's internal Postgres does not).
+- **App server / static:** `gunicorn config.wsgi` serves the app; `whitenoise` serves collected static
+  files (`STATIC_ROOT`) under `DEBUG=False`.
+- **Release process:** the `Procfile` runs `collectstatic → migrate → seed_demo → gunicorn` on each
+  deploy, so migrations and idempotent demo seeding happen automatically. Python version is pinned via
+  `.python-version` / `runtime.txt` (3.12).
+- **Host environment variables:** `DJANGO_SECRET_KEY`, `DJANGO_DEBUG=False`, `DATABASE_URL`,
+  `CORS_ALLOWED_ORIGINS` (the Vercel origin), `PORT`, and the six `EVAL_*` credentials. The API also
+  auto-trusts `RAILWAY_PUBLIC_DOMAIN` / `RENDER_EXTERNAL_HOSTNAME` in `ALLOWED_HOSTS`.
+- **UI build-time variable:** `VITE_API_BASE_URL=https://warehouse-management-api-production.up.railway.app/api`.
+
+**Material differences, local vs hosted:** local uses SQLite + `runserver`; hosted uses PostgreSQL +
+`gunicorn`. On the free tier the Railway service may **cold-start** (~30–60s) after idle; the UI on
+Vercel has no cold start. A `render.yaml` blueprint is also included for an alternative Render deploy.
 
 ## Tests and verification
 
