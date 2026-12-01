@@ -41,6 +41,11 @@ RENDER_EXTERNAL_HOSTNAME = os.environ.get("RENDER_EXTERNAL_HOSTNAME")
 if RENDER_EXTERNAL_HOSTNAME and RENDER_EXTERNAL_HOSTNAME not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append(RENDER_EXTERNAL_HOSTNAME)
 
+# Railway injects the public domain at runtime; trust it automatically.
+RAILWAY_PUBLIC_DOMAIN = os.environ.get("RAILWAY_PUBLIC_DOMAIN")
+if RAILWAY_PUBLIC_DOMAIN and RAILWAY_PUBLIC_DOMAIN not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append(RAILWAY_PUBLIC_DOMAIN)
+
 # Application definition
 
 INSTALLED_APPS = [
@@ -104,7 +109,9 @@ if DATABASE_URL:
         "default": dj_database_url.parse(
             DATABASE_URL,
             conn_max_age=600,
-            ssl_require=True,
+            # Railway's internal Postgres doesn't use SSL; Render/Neon do.
+            # Opt in with DJANGO_DB_SSL=true where the provider requires it.
+            ssl_require=os.environ.get("DJANGO_DB_SSL", "false").lower() == "true",
         )
     }
 else:
